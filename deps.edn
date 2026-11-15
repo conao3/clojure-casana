@@ -1,7 +1,7 @@
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "1.12.6"}
         clj-http/clj-http {:mvn/version "3.13.1"}
-        cheshire/cheshire {:mvn/version "6.2.0"}
+        cheshire/cheshire {:mvn/version "6.2.1"}
         org.babashka/cli {:mvn/version "0.12.92"}}
  :aliases
  {:run   {:main-opts ["-m" "conao3.casana.core"]}
