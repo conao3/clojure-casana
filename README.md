@@ -1,4 +1,12 @@
-# clojure-casana
+<p align="center"><img src="docs/assets/banner.png" alt="clojure-casana: Command-line tool for managing Asana tasks, projects and comments from your terminal" width="880"></p>
+
+<p align="center"><strong>Command-line tool for managing Asana tasks, projects and comments from your terminal</strong></p>
+
+<p align="center"><a href="https://github.com/conao3/clojure-casana/stargazers"><img src="https://img.shields.io/github/stars/conao3/clojure-casana?style=flat" alt="GitHub stars"></a></p>
+
+<p align="center"><a href="#setup">Setup</a> | <a href="#usage">Usage</a> | <a href="#development">Development</a> | <a href="#configuration">Configuration</a></p>
+
+<h1>clojure-casana</h1>
 
 A Clojure CLI tool for Asana. Provides an AWS CLI-style interface: `casana <resource> <action> [options]`.
 
