@@ -1,5 +1,6 @@
 (ns conao3.casana.cmd.attachments
   (:require
+   [clojure.string :as str]
    [conao3.casana.api :as api]
    [conao3.casana.config :as config]
    [conao3.casana.output :as output]))
@@ -40,7 +41,7 @@
   (let [cfg (config/load-config (:profile opts :default))
         missing (remove cfg [:ticket :session-auth-token])]
     (when (seq missing)
-      (throw (ex-info (str "Missing config: " (clojure.string/join ", " (map name missing))
+      (throw (ex-info (str "Missing config: " (str/join ", " (map name missing))
                            ". Run 'casana configure' and provide the browser cookie string.")
                       {})))
     (let [attachment-gid (+ (* (System/currentTimeMillis) 1000) (rand-int 1000))
