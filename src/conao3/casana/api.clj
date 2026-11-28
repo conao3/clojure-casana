@@ -69,8 +69,8 @@
                         "?task=" task-gid
                         "&appIdentifier=" github-app-identifier)
                    {:headers {"Content-Type" "text/plain;charset=UTF-8"
-                               "Cookie" cookie
-                               "Origin" "https://app.asana.com"}
+                              "Cookie" cookie
+                              "Origin" "https://app.asana.com"}
                     :body (json/generate-string {:task task-gid
                                                  :query pr-url
                                                  :attachment (str attachment-gid)
@@ -83,9 +83,9 @@
   [sign-result]
   (-> (http/post "https://github.integrations.asana.plus/widget"
                  {:headers {"Content-Type" "application/json"
-                             "Accept-Language" "en"
-                             "Origin" "https://app.asana.com"
-                             "X-Asana-Request-Signature" (:token sign-result)}
+                            "Accept-Language" "en"
+                            "Origin" "https://app.asana.com"
+                            "X-Asana-Request-Signature" (:token sign-result)}
                   :body (json/generate-string {:data (:data sign-result)})
                   :as :json})
       :body))
