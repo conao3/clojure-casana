@@ -10,6 +10,8 @@
 
 A Clojure CLI tool for Asana. Provides an AWS CLI-style interface: `casana <resource> <action> [options]`.
 
+The name `casana` combines `c` (for Clojure) and `Asana`.
+
 ## Setup
 
 ```bash
