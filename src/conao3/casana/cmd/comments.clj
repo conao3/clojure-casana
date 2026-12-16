@@ -12,7 +12,9 @@
   [{:keys [opts]}]
   (let [cfg (config/load-config (:profile opts :default))]
     (output/display (:output opts :table) columns
-                    (api/get! cfg (str "/tasks/" (:task opts) "/stories?type=comment")))))
+                    (api/list! cfg (str "/tasks/" (:task opts) "/stories")
+                               {:resource_subtype "comment_added"
+                                :opt_fields "gid,created_at,created_by.name,text"}))))
 
 
 (defn create-cmd

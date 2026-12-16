@@ -14,8 +14,8 @@
   [{:keys [opts]}]
   (let [cfg (config/load-config (:profile opts :default))]
     (output/display (:output opts :table) columns
-                    (api/get! cfg (str "/tasks/" (:task opts)
-                                       "/attachments?opt_fields=gid,name,resource_subtype,view_url")))))
+                    (api/list! cfg "/attachments" {:parent (:task opts)
+                                                   :opt_fields "gid,name,resource_subtype,view_url"}))))
 
 
 (defn create-cmd
@@ -33,7 +33,7 @@
   [{:keys [opts]}]
   (let [cfg (config/load-config (:profile opts :default))]
     (api/delete! cfg (str "/attachments/" (:gid opts)))
-    (println "Attachment deleted.")))
+    (output/display-status (:output opts :table) "Attachment deleted." (:gid opts))))
 
 
 (defn link-github-pr-cmd

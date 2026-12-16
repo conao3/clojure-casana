@@ -54,7 +54,7 @@ casana sections list --project <gid>
 casana sections get --gid <gid>
 
 # Tasks
-casana tasks list [--project <gid>] [--section <gid>] [--assignee <gid|me>]
+casana tasks list (--project <gid> | --section <gid> | --assignee <gid|me>) [--completed-since <timestamp|now>]
 casana tasks get --gid <gid>
 casana tasks create --name <name> [--project <gid>] [--section <gid>] [--notes <text>] [--due <date>] [--assignee <gid|me>]
 casana tasks update --gid <gid> [--name <name>] [--notes <text>] [--due <date>] [--assignee <gid|me>] [--dependencies <gid,...>] [--field <name=value>]
@@ -72,9 +72,18 @@ casana attachments create --task <gid> --url <url> [--name <name>]
 casana attachments delete --gid <gid>
 ```
 
-`--assignee` accepts a user GID or `me` (the authenticated user). Use `casana users list` to find user GIDs.
+For `tasks list`, choose a project, a section, or an assignee. A project and a section cannot be combined. You can add an assignee filter to a project or section, but any assignee filter also needs a workspace, supplied by `--workspace` or the selected profile. `--assignee` accepts a user GID or `me` (the authenticated user). Use `casana users list` to find user GIDs.
 
-`--dependencies` accepts comma-separated task GIDs (e.g. `--dependencies gid1,gid2`). Pass an empty string to clear all dependencies.
+`--completed-since now` shows incomplete tasks only. An ISO 8601 timestamp with a time zone (e.g. `2026-01-01T00:00:00Z`) includes incomplete tasks and tasks completed since that timestamp. Omit the option to leave completion status unfiltered.
+
+```bash
+casana tasks list --assignee me --completed-since now
+casana tasks list --project 123456 --completed-since 2026-01-01T00:00:00Z --output json
+```
+
+List commands follow all available Asana pages before printing. If a page fails, the command exits without printing a partial list.
+
+`--dependencies` accepts comma-separated task GIDs (e.g. `--dependencies gid1,gid2`). Pass an empty string to clear all dependencies. Unchanged dependencies are left in place.
 
 `--field` accepts `name=value` to set a custom field by name (e.g. `--field "GitHub=https://..."`). Pass an empty value to clear the field (e.g. `--field "GitHub="`).
 
@@ -85,11 +94,16 @@ casana attachments delete --gid <gid>
 | `--output json\|table\|text` | `table` | Output format |
 | `--profile <name>` | `default` | Configuration profile |
 | `--workspace <gid>` | - | Workspace GID (overrides config file) |
+| `--help`, `-h` | - | Show help for the selected command |
+
+Place global options before or after the command. `--output text` emits tab-separated rows with no header. Table and text cells escape embedded tabs, newlines and backslashes. For `tasks get`, JSON and table output include custom fields and attachments; text prints just the task row. Move and delete commands return a status object in JSON mode.
+
+Errors go to stderr. Exit status `0` means success, `2` means invalid command-line usage, and `1` means the command could not complete. Rate-limited reads honor a valid `Retry-After` of up to 30 seconds total, with at most two retries. Writes are never automatically retried.
 
 ## Development
 
 ```bash
-make run ARGS="tasks list --project 123456"   # run
+make run ARGS="tasks list --help"              # show command options without making an API request
 make test                                      # run tests (kaocha)
 make check                                     # fmt + lint
 make fmt                                       # format with cljstyle

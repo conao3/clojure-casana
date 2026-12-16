@@ -11,9 +11,9 @@
 (defn list-cmd
   [{:keys [opts]}]
   (let [cfg (config/load-config (:profile opts :default))
-        workspace (or (:workspace opts) (:workspace cfg))]
+        workspace (config/workspace! opts cfg)]
     (output/display (:output opts :table) columns
-                    (api/get! cfg (str "/projects?workspace=" workspace)))))
+                    (api/list! cfg "/projects" {:workspace workspace :opt_fields "gid,name,color,archived"}))))
 
 
 (defn get-cmd

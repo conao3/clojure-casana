@@ -14,10 +14,11 @@
 
 (defn- cell-str
   [v]
-  (cond
-    (map? v) (or (:name v) (str v))
-    (nil? v) "-"
-    :else (str v)))
+  (-> (cond
+        (map? v) (str (or (:name v) v))
+        (nil? v) "-"
+        :else (str v))
+      (str/escape {\\ "\\\\" \newline "\\n" \return "\\r" \tab "\\t" \u001b "\\u001b"})))
 
 
 (defn- col-widths
@@ -38,7 +39,10 @@
 
 (defn- rows-seq
   [data]
-  (if (sequential? data) data [data]))
+  (cond
+    (nil? data) []
+    (sequential? data) data
+    :else [data]))
 
 
 (defn print-table
@@ -84,3 +88,10 @@
     :json (println (json/generate-string item {:pretty pretty-printer}))
     :text (print-text headers [item])
     (print-table headers [item])))
+
+
+(defn display-status
+  [fmt message gid]
+  (if (= :json fmt)
+    (display-one :json [] {:gid gid :message message})
+    (println message)))

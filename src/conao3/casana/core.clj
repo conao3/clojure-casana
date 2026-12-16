@@ -2,7 +2,6 @@
   (:gen-class)
   (:require
    [babashka.cli :as cli]
-   [cheshire.core :as json]
    [clojure.string :as str]
    [conao3.casana.cmd.attachments :as attachments]
    [conao3.casana.cmd.comments :as comments]
@@ -11,187 +10,167 @@
    [conao3.casana.cmd.sections :as sections]
    [conao3.casana.cmd.tasks :as tasks]
    [conao3.casana.cmd.users :as users]
-   [conao3.casana.cmd.workspaces :as workspaces]))
+   [conao3.casana.cmd.workspaces :as workspaces])
+  (:import
+   (java.time
+    LocalDate)
+   (java.time.format
+    DateTimeParseException)))
 
 (set! *warn-on-reflection* true)
 
 
+(defn- value-opt
+  [description & {:keys [required? allow-empty?]}]
+  {:desc description
+   :coerce :string
+   :require required?
+   :validate #(and (string? %) (or allow-empty? (not (str/blank? %))))})
+
+
+(defn- gid-opt
+  [description & {:keys [required? allow-me?]}]
+  (assoc (value-opt description :required? required?)
+         :validate #(and (string? %)
+                         (or (re-matches #"[0-9]+" %)
+                             (and allow-me? (= "me" %))))))
+
+
+(defn- date-opt
+  [description]
+  (assoc (value-opt description)
+         :validate #(and (string? %)
+                         (re-matches #"[0-9]{4}-[0-9]{2}-[0-9]{2}" %)
+                         (try
+                           (LocalDate/parse %)
+                           true
+                           (catch DateTimeParseException _ false)))))
+
+
 (def ^:private global-spec
-  {:help {:desc "Show this help" :coerce :boolean}
-   :output {:desc "Output format (json|table|text)" :default :table :coerce :keyword}
-   :profile {:desc "Configuration profile" :default :default :coerce :keyword}
-   :workspace {:desc "Workspace GID override"}})
-
-
-(defn- format-spec
-  [spec]
-  (->> spec
-       (sort-by (comp name key))
-       (map (fn [[k v]]
-              (let [default (when-let [d (:default v)]
-                              (str " [default: " (if (keyword? d) (name d) d) "]"))]
-                (format "  %-20s %s%s" (str "--" (name k)) (:desc v "") (or default "")))))
-       (str/join "\n")))
-
-
-(defn- print-cmd-help
-  [usage cmd-spec]
-  (println (str "Usage: casana " usage))
-  (when (seq cmd-spec)
-    (println)
-    (println "Options:")
-    (println (format-spec cmd-spec)))
-  (println)
-  (println "Global options:")
-  (println (format-spec global-spec)))
-
-
-(defn- with-help
-  [usage cmd-spec f]
-  (fn [{:keys [opts] :as m}]
-    (if (:help opts)
-      (print-cmd-help usage cmd-spec)
-      (let [allowed (into #{:help} (concat (keys cmd-spec) (keys global-spec)))
-            unknown (remove allowed (keys opts))]
-        (if (seq unknown)
-          (do
-            (binding [*out* *err*]
-              (println (str "Unknown option(s): "
-                            (str/join ", " (map #(str "--" (name %)) unknown))))
-              (println))
-            (print-cmd-help usage cmd-spec)
-            (System/exit 1))
-          (f m))))))
-
-
-(defn- print-global-help
-  [_]
-  (println "Usage: casana <resource> <action> [options]")
-  (println)
-  (println "Resources:")
-  (println "  configure")
-  (println "  workspaces list")
-  (println "  users list")
-  (println "  projects list|get")
-  (println "  sections list|get")
-  (println "  tasks list|get|create|update|complete|move|delete")
-  (println "  comments list|create")
-  (println "  attachments list|create|delete|link-github-pr")
-  (println)
-  (println "Global options:")
-  (println (format-spec global-spec)))
+  {:output {:desc "Output format (json|table|text)" :default :table
+            :coerce :keyword :validate #{:json :table :text}}
+   :profile {:desc "Configuration profile" :default "default"
+             :coerce :string :validate #(and (string? %) (re-matches #"[\p{L}\p{N}_.-]+" %))}
+   :workspace (gid-opt "Workspace GID override")})
 
 
 (def ^:private dispatch-table
   [{:cmds ["configure"]
-    :fn (with-help "configure" {} configure/run)}
+    :fn configure/run}
    {:cmds ["workspaces" "list"]
-    :fn (with-help "workspaces list" {} workspaces/list-cmd)}
+    :fn workspaces/list-cmd}
    {:cmds ["users" "list"]
-    :fn (with-help "users list"
-          {:workspace {:desc "Workspace GID"}}
-          users/list-cmd)}
+    :fn users/list-cmd}
    {:cmds ["projects" "list"]
-    :fn (with-help "projects list"
-          {:workspace {:desc "Workspace GID"}}
-          projects/list-cmd)}
+    :fn projects/list-cmd}
    {:cmds ["projects" "get"]
-    :fn (with-help "projects get --gid <gid>"
-          {:gid {:desc "Project GID"}}
-          projects/get-cmd)}
+    :fn projects/get-cmd
+    :spec {:gid (gid-opt "Project GID" :required? true)}}
    {:cmds ["sections" "list"]
-    :fn (with-help "sections list --project <gid>"
-          {:project {:desc "Project GID"}}
-          sections/list-cmd)}
+    :fn sections/list-cmd
+    :spec {:project (gid-opt "Project GID" :required? true)}}
    {:cmds ["sections" "get"]
-    :fn (with-help "sections get --gid <gid>"
-          {:gid {:desc "Section GID"}}
-          sections/get-cmd)}
+    :fn sections/get-cmd
+    :spec {:gid (gid-opt "Section GID" :required? true)}}
    {:cmds ["tasks" "list"]
-    :fn (with-help "tasks list [--project <gid>] [--section <gid>] [--assignee <gid>]"
-          {:assignee {:desc "Assignee GID or 'me'"}
-           :project {:desc "Project GID (mutually exclusive with --section)"}
-           :section {:desc "Section GID (mutually exclusive with --project)"}}
-          tasks/list-cmd)}
+    :fn tasks/list-cmd
+    :spec {:assignee (gid-opt "Assignee GID or 'me' (requires a workspace)" :allow-me? true)
+           :completed-since (value-opt "Include incomplete tasks and tasks completed since this timestamp, or 'now'")
+           :project (gid-opt "Project GID (mutually exclusive with --section)")
+           :section (gid-opt "Section GID (mutually exclusive with --project)")}}
    {:cmds ["tasks" "get"]
-    :fn (with-help "tasks get --gid <gid>"
-          {:gid {:desc "Task GID"}}
-          tasks/get-cmd)}
+    :fn tasks/get-cmd
+    :spec {:gid (gid-opt "Task GID" :required? true)}}
    {:cmds ["tasks" "create"]
-    :fn (with-help "tasks create --name <name> [options]"
-          {:assignee {:desc "Assignee GID or 'me'"}
-           :due {:desc "Due date (YYYY-MM-DD)"}
-           :name {:desc "Task name"}
-           :notes {:desc "Task notes (body text)"}
-           :project {:desc "Project GID"}
-           :section {:desc "Section GID"}}
-          tasks/create-cmd)}
+    :fn tasks/create-cmd
+    :spec {:assignee (gid-opt "Assignee GID or 'me'" :allow-me? true)
+           :due (date-opt "Due date (YYYY-MM-DD)")
+           :name (value-opt "Task name" :required? true)
+           :notes (value-opt "Task notes (body text)" :allow-empty? true)
+           :project (gid-opt "Project GID")
+           :section (gid-opt "Section GID")}}
    {:cmds ["tasks" "update"]
-    :fn (with-help "tasks update --gid <gid> [options]"
-          {:assignee {:desc "New assignee GID or 'me'"}
-           :dependencies {:desc "Dependency task GIDs (comma-separated; empty string clears all)"}
-           :due {:desc "New due date (YYYY-MM-DD)"}
-           :field {:desc "Custom field value as name=value (empty value clears the field)"}
-           :gid {:desc "Task GID"}
-           :name {:desc "New task name"}
-           :notes {:desc "New task notes (body text)"}}
-          tasks/update-cmd)}
+    :fn tasks/update-cmd
+    :spec {:assignee (gid-opt "New assignee GID or 'me'" :allow-me? true)
+           :dependencies (value-opt "Dependency task GIDs (comma-separated; empty string clears all)" :allow-empty? true)
+           :due (date-opt "New due date (YYYY-MM-DD)")
+           :field (value-opt "Custom field value as name=value (empty value clears the field)")
+           :gid (gid-opt "Task GID" :required? true)
+           :name (value-opt "New task name")
+           :notes (value-opt "New task notes (body text)" :allow-empty? true)}}
    {:cmds ["tasks" "complete"]
-    :fn (with-help "tasks complete --gid <gid>"
-          {:gid {:desc "Task GID"}}
-          tasks/complete-cmd)}
+    :fn tasks/complete-cmd
+    :spec {:gid (gid-opt "Task GID" :required? true)}}
    {:cmds ["tasks" "move"]
-    :fn (with-help "tasks move --gid <gid> --section <gid>"
-          {:gid {:desc "Task GID"}
-           :section {:desc "Destination section GID"}}
-          tasks/move-cmd)}
+    :fn tasks/move-cmd
+    :spec {:gid (gid-opt "Task GID" :required? true)
+           :section (gid-opt "Destination section GID" :required? true)}}
    {:cmds ["tasks" "delete"]
-    :fn (with-help "tasks delete --gid <gid>"
-          {:gid {:desc "Task GID"}}
-          tasks/delete-cmd)}
+    :fn tasks/delete-cmd
+    :spec {:gid (gid-opt "Task GID" :required? true)}}
    {:cmds ["comments" "list"]
-    :fn (with-help "comments list --task <gid>"
-          {:task {:desc "Task GID"}}
-          comments/list-cmd)}
+    :fn comments/list-cmd
+    :spec {:task (gid-opt "Task GID" :required? true)}}
    {:cmds ["comments" "create"]
-    :fn (with-help "comments create --task <gid> --text <text>"
-          {:task {:desc "Task GID"}
-           :text {:desc "Comment text"}}
-          comments/create-cmd)}
+    :fn comments/create-cmd
+    :spec {:task (gid-opt "Task GID" :required? true)
+           :text (value-opt "Comment text" :required? true)}}
    {:cmds ["attachments" "list"]
-    :fn (with-help "attachments list --task <gid>"
-          {:task {:desc "Task GID"}}
-          attachments/list-cmd)}
+    :fn attachments/list-cmd
+    :spec {:task (gid-opt "Task GID" :required? true)}}
    {:cmds ["attachments" "create"]
-    :fn (with-help "attachments create --task <gid> --url <url> [--name <name>]"
-          {:name {:desc "Display name"}
-           :task {:desc "Task GID"}
-           :url {:desc "URL to link"}}
-          attachments/create-cmd)}
+    :fn attachments/create-cmd
+    :spec {:name (value-opt "Display name")
+           :task (gid-opt "Task GID" :required? true)
+           :url (value-opt "URL to link" :required? true)}}
    {:cmds ["attachments" "delete"]
-    :fn (with-help "attachments delete --gid <gid>"
-          {:gid {:desc "Attachment GID"}}
-          attachments/delete-cmd)}
+    :fn attachments/delete-cmd
+    :spec {:gid (gid-opt "Attachment GID" :required? true)}}
    {:cmds ["attachments" "link-github-pr"]
-    :fn (with-help "attachments link-github-pr --task <gid> --url <url>"
-          {:task {:desc "Task GID"}
-           :url {:desc "GitHub pull request URL"}}
-          attachments/link-github-pr-cmd)}
-   {:cmds []
-    :fn print-global-help}])
+    :fn attachments/link-github-pr-cmd
+    :spec {:task (gid-opt "Task GID" :required? true)
+           :url (value-opt "GitHub pull request URL" :required? true)}}])
+
+
+(defn- argument-error
+  [{:keys [cause option]}]
+  (let [flag (when option (str "--" (name option)))
+        message (case cause
+                  :no-match "Unknown resource or action."
+                  :input-exhausted "Specify a resource and action."
+                  :restrict "Unknown option."
+                  :restrict-args "Unexpected positional argument."
+                  :require (str "Missing required option " flag ".")
+                  (str "Missing or invalid value for " (or flag "an option") "."))]
+    (throw (ex-info (str message " Run 'casana --help' for usage.") {:exit-code 2}))))
+
+
+(defn run
+  "Run the CLI with explicit arguments and return its exit code."
+  [args]
+  (let [args (if (= "--" (first args)) (rest args) args)]
+    (try
+      (cli/dispatch (mapv #(assoc % :restrict-args true) dispatch-table)
+                    (or (seq args) ["--help"])
+                    {:spec global-spec
+                     :restrict true
+                     :help true
+                     :prog "casana"
+                     :error-fn argument-error})
+      0
+      (catch clojure.lang.ExceptionInfo e
+        (binding [*out* *err*]
+          (println (str "Error: " (ex-message e))))
+        (:exit-code (ex-data e) 1))
+      (catch Exception _
+        (binding [*out* *err*]
+          (println "Error: Could not complete the command."))
+        1))))
 
 
 (defn -main
   [& args]
-  (try
-    (cli/dispatch dispatch-table args {:spec global-spec})
-    (catch clojure.lang.ExceptionInfo e
-      (let [body (some-> e ex-data :body)
-            msgs (when body
-                   (->> (get (json/parse-string body true) :errors)
-                        (map :message)))]
-        (binding [*out* *err*]
-          (if (seq msgs)
-            (doseq [msg msgs] (println (str "Error: " msg)))
-            (println (str "Error: " (ex-message e)))))
-        (System/exit 1)))))
+  (let [code (run args)]
+    (when (pos? code)
+      (System/exit code))))

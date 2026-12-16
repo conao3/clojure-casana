@@ -71,3 +71,10 @@
                                 [{:gid "1" :name "Task A"}]))]
       (t/is (str/includes? out "\"gid\""))
       (t/is (str/includes? out "Task A")))))
+
+
+(t/deftest single-line-text-output-test
+  (t/is (= "1\tfirst\\nsecond\\tcolumn\\\\tail\n"
+           (with-out-str
+             (output/display :text [:gid :name] [{:gid "1" :name "first\nsecond\tcolumn\\tail"}]))))
+  (t/is (= "" (with-out-str (output/display :text [:gid] nil)))))
