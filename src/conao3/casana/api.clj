@@ -31,7 +31,7 @@
                      (remove str/blank?)
                      (sort-by count >))]
     (-> (reduce #(str/replace %1 %2 "[redacted]") message secrets)
-        (str/replace #"[\p{Cntrl}\p{Zl}\p{Zp}]+" " ")
+        (str/replace #"[\p{Cc}\p{Zl}\p{Zp}]+" " ")
         str/trim)))
 
 

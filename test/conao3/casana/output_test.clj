@@ -5,22 +5,19 @@
    [conao3.casana.output :as output]))
 
 
-(def ^:private cell-str #'output/cell-str)
-
-
 (t/deftest cell-str-test
   (t/testing "nil returns dash"
-    (t/is (= "-" (cell-str nil))))
+    (t/is (= "-" (output/cell-str nil))))
   (t/testing "string value"
-    (t/is (= "hello" (cell-str "hello"))))
+    (t/is (= "hello" (output/cell-str "hello"))))
   (t/testing "number value"
-    (t/is (= "42" (cell-str 42))))
+    (t/is (= "42" (output/cell-str 42))))
   (t/testing "boolean value"
-    (t/is (= "true" (cell-str true))))
+    (t/is (= "true" (output/cell-str true))))
   (t/testing "map with :name"
-    (t/is (= "Alice" (cell-str {:gid "123" :name "Alice"}))))
+    (t/is (= "Alice" (output/cell-str {:gid "123" :name "Alice"}))))
   (t/testing "map without :name"
-    (t/is (str/includes? (cell-str {:gid "123"}) "123"))))
+    (t/is (str/includes? (output/cell-str {:gid "123"}) "123"))))
 
 
 (t/deftest display-table-test
@@ -78,3 +75,13 @@
            (with-out-str
              (output/display :text [:gid :name] [{:gid "1" :name "first\nsecond\tcolumn\\tail"}]))))
   (t/is (= "" (with-out-str (output/display :text [:gid] nil)))))
+
+
+(t/deftest control-characters-are-escaped-test
+  (doseq [fmt [:table :text]]
+    (let [out (with-out-str
+                (output/display fmt [:name] [{:name "bell\u0007 esc\u001b[2J csi\u009b2J del\u007f"}]))]
+      (t/is (str/includes? out "bell\\u0007 esc\\u001b[2J csi\\u009b2J del\\u007f"))
+      (t/is (not (re-find #"[\p{Cc}&&[^\n]]" out)))))
+  (t/testing "printable Unicode is unchanged"
+    (t/is (= "日本語 👩‍💻" (output/cell-str "日本語 👩‍💻")))))

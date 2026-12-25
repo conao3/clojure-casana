@@ -12,13 +12,24 @@
 (set! *warn-on-reflection* true)
 
 
-(defn- cell-str
+(defn- escape-char
+  [s]
+  (case s
+    "\\" "\\\\"
+    "\n" "\\n"
+    "\r" "\\r"
+    "\t" "\\t"
+    (format "\\u%04x" (int (first s)))))
+
+
+(defn cell-str
+  "Render a value on one line, escaping backslashes, control characters and Unicode line separators."
   [v]
   (-> (cond
         (map? v) (str (or (:name v) v))
         (nil? v) "-"
         :else (str v))
-      (str/escape {\\ "\\\\" \newline "\\n" \return "\\r" \tab "\\t" \u001b "\\u001b"})))
+      (str/replace #"[\\\p{Cc}\p{Zl}\p{Zp}]" escape-char)))
 
 
 (defn- col-widths

@@ -128,3 +128,72 @@
                (update (second @calls) 1 dissoc :opt_fields)))
       (t/is (= ["https://app.asana.com/api/1.0/tasks/111/stories" {:resource_subtype "comment_added" :limit 100}]
                (update (nth @calls 2) 1 dissoc :opt_fields))))))
+
+
+(t/deftest task-detail-table-escapes-server-text-test
+  (with-redefs [config/load-config (constantly {:access-token "synthetic-token"})
+                http/get (fn [url _]
+                           {:status 200
+                            :body {:data (if (str/ends-with? url "/attachments")
+                                           [{:name "file\u001b[2J" :view_url "https://example.com/\nspoofed"}]
+                                           {:gid "111"
+                                            :custom_fields [{:name "Field\tname" :display_value "value\nspoofed"}
+                                                            {:name "Empty" :display_value nil}]})}})]
+    (let [{:keys [out code]} (invoke "tasks" "get" "--gid" "111")]
+      (t/is (zero? code))
+      (t/is (str/includes? out "  Field\\tname: value\\nspoofed\n"))
+      (t/is (str/includes? out "  Empty: -\n"))
+      (t/is (str/includes? out "  file\\u001b[2J: https://example.com/\\nspoofed\n")))))
+
+
+(t/deftest partial-task-create-reports-gid-test
+  (with-redefs [config/load-config (constantly {:access-token "synthetic-token" :workspace "555"})
+                http/post (fn [url _]
+                            (if (str/ends-with? url "/addTask")
+                              {:status 403 :body {:errors [{:message "Forbidden"}]}}
+                              {:status 201 :body {:data {:gid "999"}}}))]
+    (let [{:keys [code out err]} (invoke "tasks" "create" "--name" "Sample" "--section" "222")]
+      (t/is (= 1 code))
+      (t/is (= "" out))
+      (t/is (= (str "Error: Task 999 was created, but adding it to section 222 failed. "
+                    "Asana API returned HTTP 403: Forbidden\n")
+               err)))))
+
+
+(t/deftest partial-task-update-reports-applied-steps-test
+  (let [puts (atom 0)
+        update-task (fn [failing-path & args]
+                      (reset! puts 0)
+                      (let [respond (fn [url body]
+                                      (if (str/ends-with? url failing-path)
+                                        {:status 400}
+                                        {:status 200 :body {:data body}}))]
+                        (with-redefs [config/load-config (constantly {:access-token "synthetic-token"})
+                                      http/get (fn [url _]
+                                                 (respond url (if (str/ends-with? url "/dependencies")
+                                                                [{:gid "333"}]
+                                                                {:gid "111"})))
+                                      http/post (fn [url _] (respond url {}))
+                                      http/put (fn [url _]
+                                                 (swap! puts inc)
+                                                 (respond url {:gid "111"}))]
+                          (apply invoke "tasks" "update" "--gid" "111" args))))]
+    (t/testing "the error names every change that was applied"
+      (doseq [[failing-path args expected]
+              [["/addDependencies" ["--name" "New" "--dependencies" "222"] "(fields)"]
+               ["/removeDependencies" ["--name" "New" "--dependencies" "222"] "(fields, added dependencies)"]
+               ["/removeDependencies" ["--dependencies" "222"] "(added dependencies)"]
+               ["/tasks/111" ["--dependencies" "222"] "(added dependencies, removed dependencies)"]]]
+        (let [{:keys [code out err]} (apply update-task failing-path args)]
+          (t/is (= 1 code))
+          (t/is (= "" out))
+          (t/is (= (str "Error: The command stopped after updating task 111 " expected
+                        ". Asana API returned HTTP 400\n")
+                   err)))))
+    (t/testing "a failure before any change is reported as a plain error"
+      (doseq [[failing-path args] [["/dependencies" ["--name" "New" "--dependencies" "222"]]
+                                   ["/addDependencies" ["--dependencies" "222"]]]]
+        (let [{:keys [code err]} (apply update-task failing-path args)]
+          (t/is (= 1 code))
+          (t/is (= "Error: Asana API returned HTTP 400\n" err))
+          (t/is (zero? @puts)))))))

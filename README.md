@@ -24,7 +24,10 @@ Initial configuration:
 make ARGS="configure" run
 # Asana Access Token: ****
 # Default Workspace GID (optional): 123456789
+# Browser Cookie String (optional, for GitHub PR widgets):
 ```
+
+Press Enter to keep the current value of a setting. A profile must have an access token, and the workspace GID must contain only digits.
 
 Generate a Personal Access Token at Asana → Profile → My Settings → Apps → Manage Developer Apps.
 
@@ -70,7 +73,12 @@ casana comments create --task <gid> --text <text>
 casana attachments list --task <gid>
 casana attachments create --task <gid> --url <url> [--name <name>]
 casana attachments delete --gid <gid>
+casana attachments link-github-pr --task <gid> --url <pull-request-url>
 ```
+
+`attachments link-github-pr` adds a GitHub pull request widget to a task. It needs the `ticket` and `auth_token` cookies of a signed-in Asana browser session: paste the browser's `Cookie` header value when `casana configure` asks for it.
+
+Write a value that starts with a hyphen as `--option=value` (e.g. `--name=--draft`).
 
 For `tasks list`, choose a project, a section, or an assignee. A project and a section cannot be combined. You can add an assignee filter to a project or section, but any assignee filter also needs a workspace, supplied by `--workspace` or the selected profile. `--assignee` accepts a user GID or `me` (the authenticated user). Use `casana users list` to find user GIDs.
 
@@ -96,9 +104,9 @@ List commands follow all available Asana pages before printing. If a page fails,
 | `--workspace <gid>` | - | Workspace GID (overrides config file) |
 | `--help`, `-h` | - | Show help for the selected command |
 
-Place global options before or after the command. `--output text` emits tab-separated rows with no header. Table and text cells escape embedded tabs, newlines and backslashes. For `tasks get`, JSON and table output include custom fields and attachments; text prints just the task row. Move and delete commands return a status object in JSON mode.
+Place global options before or after the command. `--output text` emits tab-separated rows with no header. Table and text output escapes backslashes, control characters (including tabs, newlines and terminal escape sequences) and Unicode line separators in values. For `tasks get`, JSON and table output include custom fields and attachments; text prints just the task row. Move and delete commands return a status object in JSON mode.
 
-Errors go to stderr. Exit status `0` means success, `2` means invalid command-line usage, and `1` means the command could not complete. Rate-limited reads honor a valid `Retry-After` of up to 30 seconds total, with at most two retries. Writes are never automatically retried.
+Errors go to stderr. Exit status `0` means success, `2` means invalid command-line usage, and `1` means the command could not complete. Rate-limited reads honor a valid `Retry-After` of up to 30 seconds total, with at most two retries. Writes are never automatically retried. When `tasks create` or `tasks update` fails after part of its work is applied, the error names the task GID and the changes already made.
 
 ## Development
 
@@ -120,6 +128,8 @@ Stored at `~/.config/casana/<profile>.edn` (default: `~/.config/casana/default.e
 {:access-token "your-token"
  :workspace "123456789"}
 ```
+
+`casana configure` makes the profile readable and writable only by its owner. The optional `:ticket` and `:session-auth-token` keys hold the browser cookies used by `attachments link-github-pr`.
 
 Multiple profiles:
 

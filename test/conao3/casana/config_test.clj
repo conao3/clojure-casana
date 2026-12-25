@@ -3,10 +3,14 @@
    [clojure.test :as t]
    [conao3.casana.config :as config])
   (:import
+   (java.io
+    File)
    (java.nio.file
-    Files)
+    Files
+    LinkOption)
    (java.nio.file.attribute
-    FileAttribute)))
+    FileAttribute
+    PosixFilePermissions)))
 
 (set! *warn-on-reflection* true)
 
@@ -41,3 +45,19 @@
                      (fn [_] "/nonexistent/path/config.edn")}
       (fn []
         (t/is (nil? (config/load-config :default)))))))
+
+
+(t/deftest saved-config-is-owner-only-test
+  (let [file (File. ^String (create-tmp-dir) "nested/work.edn")
+        permissions #(PosixFilePermissions/toString
+                      (Files/getPosixFilePermissions (.toPath file) (make-array LinkOption 0)))]
+    (with-redefs-fn {#'config/config-path (constantly (str file))}
+      (fn []
+        (t/testing "a new profile is readable only by its owner"
+          (config/save-config :work {:access-token "first"})
+          (t/is (= "rw-------" (permissions))))
+        (t/testing "saving tightens an existing profile"
+          (Files/setPosixFilePermissions (.toPath file) (PosixFilePermissions/fromString "rw-r--r--"))
+          (config/save-config :work {:access-token "second"})
+          (t/is (= "rw-------" (permissions)))
+          (t/is (= {:access-token "second"} (config/load-config :work))))))))

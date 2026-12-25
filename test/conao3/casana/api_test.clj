@@ -111,6 +111,9 @@
       (t/is (thrown-with-msg? clojure.lang.ExceptionInfo
                               #"HTTP 403: Rejected \[redacted\] \[redacted\] \[redacted\]"
               (api/get! cfg "/workspaces"))))
+    (with-redefs [http/get (fn [_ _] {:status 400 :body {:errors [{:message "Bad\u009b2Jvalue"}]}})]
+      (t/is (thrown-with-msg? clojure.lang.ExceptionInfo #"HTTP 400: Bad 2Jvalue$"
+              (api/get! cfg "/workspaces"))))
     (with-redefs [http/get (fn [_ _] {:status 502 :body (str "<html>" message)})]
       (t/is (thrown-with-msg? clojure.lang.ExceptionInfo #"HTTP 502$"
               (api/get! cfg "/workspaces"))))

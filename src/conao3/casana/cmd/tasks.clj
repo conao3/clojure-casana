@@ -67,12 +67,23 @@
           (println)
           (println "Custom fields:")
           (doseq [{field-name :name field-value :display_value} (:custom_fields task)]
-            (println (str "  " field-name ": " (or field-value "-")))))
+            (println (str "  " (output/cell-str field-name) ": " (output/cell-str field-value)))))
         (when (seq attachments)
           (println)
           (println "Attachments:")
           (doseq [{att-name :name att-url :view_url} attachments]
-            (println (str "  " att-name ": " (or att-url "-")))))))))
+            (println (str "  " (output/cell-str att-name) ": " (output/cell-str att-url)))))))))
+
+
+(defn- with-error-context
+  "Call f, prefixing the message of any command error with context when it is non-nil."
+  [context f]
+  (try
+    (f)
+    (catch clojure.lang.ExceptionInfo e
+      (throw (if context
+               (ex-info (str context " " (ex-message e)) (ex-data e))
+               e)))))
 
 
 (defn create-cmd
@@ -89,7 +100,9 @@
                (:assignee opts) (assoc :assignee (:assignee opts)))
         task (api/post! cfg "/tasks" body)]
     (when (and (:section opts) (not (:project opts)))
-      (api/post! cfg (str "/sections/" (:section opts) "/addTask") {:task (:gid task)}))
+      (with-error-context (str "Task " (output/cell-str (:gid task)) " was created, but adding it to section "
+                               (:section opts) " failed.")
+        #(api/post! cfg (str "/sections/" (:section opts) "/addTask") {:task (:gid task)})))
     (output/display-one (:output opts :table) columns task)))
 
 
@@ -123,15 +136,19 @@
         (distinct gids)))))
 
 
-(defn- update-dependencies!
+(defn- dependency-changes
+  "Return the [label path-suffix gids] writes needed to reach new-deps."
   [cfg gid new-deps]
-  (let [current (mapv :gid (api/list! cfg (str "/tasks/" gid "/dependencies")))
-        additions (vec (remove (set current) new-deps))
-        removals (vec (remove (set new-deps) current))]
-    (when (seq additions)
-      (api/post! cfg (str "/tasks/" gid "/addDependencies") {:dependencies additions}))
-    (when (seq removals)
-      (api/post! cfg (str "/tasks/" gid "/removeDependencies") {:dependencies removals}))))
+  (let [current (mapv :gid (api/list! cfg (str "/tasks/" gid "/dependencies")))]
+    (->> [["added dependencies" "/addDependencies" (vec (remove (set current) new-deps))]
+          ["removed dependencies" "/removeDependencies" (vec (remove (set new-deps) current))]]
+         (filter (comp seq peek)))))
+
+
+(defn- applied-context
+  [gid applied]
+  (when (seq applied)
+    (str "The command stopped after updating task " gid " (" (str/join ", " applied) ").")))
 
 
 (defn update-cmd
@@ -152,11 +169,18 @@
                  (let [field-gid (resolve-custom-field cfg gid (:name field))]
                    (assoc body :custom_fields {field-gid (not-empty (:value field))}))
                  body)
-          task (when (seq body) (api/put! cfg path body))]
-      (when deps
-        (update-dependencies! cfg gid deps))
+          changes (when deps (dependency-changes cfg gid deps))
+          task (when (seq body) (api/put! cfg path body))
+          applied (reduce (fn [applied [label suffix gids]]
+                            (with-error-context (applied-context gid applied)
+                              #(api/post! cfg (str path suffix) {:dependencies gids}))
+                            (conj applied label))
+                          (if task ["fields"] [])
+                          changes)]
       (output/display-one (:output opts :table) columns
-                          (or task (api/get! cfg path {:opt_fields list-opt-fields}))))))
+                          (or task
+                              (with-error-context (applied-context gid applied)
+                                #(api/get! cfg path {:opt_fields list-opt-fields})))))))
 
 
 (defn complete-cmd
