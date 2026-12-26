@@ -141,9 +141,33 @@
                   :input-exhausted "Specify a resource and action."
                   :restrict "Unknown option."
                   :restrict-args "Unexpected positional argument."
+                  :duplicate (str "Duplicate option " flag ".")
                   :require (str "Missing required option " flag ".")
                   (str "Missing or invalid value for " (or flag "an option") "."))]
     (throw (ex-info (str message " Run 'casana --help' for usage.") {:exit-code 2}))))
+
+
+(def ^:private scalar-collectors
+  (into {}
+        (for [spec (cons global-spec (map :spec dispatch-table))
+              [k {:keys [coerce collect]}] spec
+              :when (and (not collect) (#{:string :keyword} coerce))]
+          [k []])))
+
+
+(defn- check-duplicates!
+  [args]
+  ;; Parse each group of options between command words without applying defaults.
+  (loop [remaining (seq (take-while #(not= "--" %) args))
+         seen #{}]
+    (when remaining
+      (let [{:keys [opts args]} (cli/parse-args remaining {:collect scalar-collectors
+                                                           :repeated-opts true})]
+        (doseq [[k values] opts
+                :when (and (contains? scalar-collectors k)
+                           (or (contains? seen k) (> (count values) 1)))]
+          (argument-error {:cause :duplicate :option k}))
+        (recur (next args) (into seen (keys opts)))))))
 
 
 (defn run
@@ -151,6 +175,7 @@
   [args]
   (let [args (if (= "--" (first args)) (rest args) args)]
     (try
+      (check-duplicates! args)
       (cli/dispatch (mapv #(assoc % :restrict-args true) dispatch-table)
                     (or (seq args) ["--help"])
                     {:spec global-spec

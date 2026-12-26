@@ -128,11 +128,18 @@
             (credential-values config) retry?))
 
 
+(defn- response-data
+  [response]
+  (when (nil? (:data response))
+    (throw (ex-info "Asana API response is missing data." {})))
+  (:data response))
+
+
 (defn get!
   ([config path]
    (get! config path {}))
   ([config path params]
-   (:data (api-request! http/get config path {:query-params params} true))))
+   (response-data (api-request! http/get config path {:query-params params} true))))
 
 
 (defn list!
@@ -160,10 +167,10 @@
 
 (defn- json-request!
   [send-request config path body]
-  (:data (api-request! send-request config path
-                       {:content-type :json
-                        :body (json/generate-string {:data body})}
-                       false)))
+  (response-data (api-request! send-request config path
+                               {:content-type :json
+                                :body (json/generate-string {:data body})}
+                               false)))
 
 
 (defn post!
@@ -183,9 +190,9 @@
 
 (defn post-form!
   [config path params]
-  (:data (api-request! http/post config path
-                       {:multipart (mapv (fn [[k v]] {:name (name k) :content (str v)}) params)}
-                       false)))
+  (response-data (api-request! http/post config path
+                               {:multipart (mapv (fn [[k v]] {:name (name k) :content (str v)}) params)}
+                               false)))
 
 
 (def ^:private github-app-identifier "1200852897934381")
@@ -216,5 +223,5 @@
                        "Accept-Language" "en"
                        "Origin" "https://app.asana.com"
                        "X-Asana-Request-Signature" (:token sign-result)}
-             :body (json/generate-string {:data (:data sign-result)})}
+             :body (json/generate-string {:data (response-data sign-result)})}
             [(:token sign-result)] false))

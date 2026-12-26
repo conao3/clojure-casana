@@ -42,6 +42,9 @@
                              [["tasks" "delete" "--gid"] #"invalid value for --gid"]
                              [["tasks" "delete" "--gid" "111/attachments"] #"invalid value for --gid"]
                              [["tasks" "delete" "--gid" "111" "extra"] #"Unexpected positional argument"]
+                             [["tasks" "delete" "--gid" "111" "--gid" "222"] #"Duplicate option --gid"]
+                             [["--profile=one" "tasks" "list" "--profile" "two"] #"Duplicate option --profile"]
+                             [["tasks" "create" "--name=A" "--name=A"] #"Duplicate option --name"]
                              [["tasks" "delete" "--gi" "111"] #"Unknown option"]
                              [["tasks" "create" "--name" "A" "--due" "2026-02-30"] #"invalid value for --due"]
                              [["tasks" "list" "--output" "yaml"] #"invalid value for --output"]
@@ -197,3 +200,26 @@
           (t/is (= 1 code))
           (t/is (= "Error: Asana API returned HTTP 400\n" err))
           (t/is (zero? @puts)))))))
+
+
+(t/deftest missing-response-data-test
+  (with-redefs [config/load-config (constantly {:access-token "synthetic-token"
+                                                :workspace "555"
+                                                :ticket "ticket"
+                                                :session-auth-token "session"})]
+    (let [link-pr ["attachments" "link-github-pr" "--task" "111" "--url" "https://github.com/a/b/pull/1"]]
+      (doseq [[args get-body post-body expected-posts]
+              [[["projects" "get" "--gid" "111"] {} {} []]
+               [["tasks" "create" "--name" "Sample" "--section" "222"] {} {} ["/tasks"]]
+               [link-pr {} {} []]
+               [link-pr {:data {:gid "123"}} {:token "signature" :data nil} ["/sign_attach_request"]]]]
+        (let [posts (atom [])]
+          (with-redefs [http/get (fn [_ _] {:status 200 :body get-body})
+                        http/post (fn [url _]
+                                    (swap! posts conj (subs url (str/last-index-of url "/")))
+                                    {:status 200 :body post-body})]
+            (let [{:keys [code out err]} (apply invoke args)]
+              (t/is (= 1 code))
+              (t/is (= "" out))
+              (t/is (str/includes? err "missing data"))
+              (t/is (= expected-posts @posts)))))))))
