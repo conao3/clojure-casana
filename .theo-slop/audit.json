@@ -1,0 +1,57 @@
+{
+  "base": "2d824dce6fb005bbc098e2613f3832fe96c6e132",
+  "stage": "Stage 1 review only",
+  "scope": "All 12 src and 6 test files plus build.clj. The API snapshot lists the 40 public runtime vars with argument lists. Build tasks clean and uber are separate.",
+  "negative_checks": "No unconditional passes, redundant pass-through wrappers, code-echo comments, dead legacy paths or fixed test sleeps identified. The no-dependencies test can fail through its throwing list stub. The only Thread/sleep honors Retry-After within a cumulative 30-second budget. Tests stub positive waits.",
+  "findings": [
+    {
+      "id": "S1",
+      "category": "bug",
+      "location": "src/conao3/casana/cmd/attachments.clj:41-46",
+      "title": "Missing profile hides configuration guidance",
+      "evidence": "With load-config stubbed to return nil, link-github-pr-cmd throws NullPointerException when seq realizes (remove cfg ...). core/run prints a generic failure. Check for a missing profile before using the map as a predicate and test the diagnostic without network access."
+    },
+    {
+      "id": "S2",
+      "category": "weak assertion",
+      "location": "test/conao3/casana/cmd/tasks_test.clj:127-136",
+      "title": "Field clearing can pass without a write",
+      "evidence": "The captured body starts as nil. get-in returns nil for a skipped PUT, an omitted key and an explicit null. Assert the captured custom_fields map equals {\"cf1\" nil} and verify the task path."
+    },
+    {
+      "id": "S3",
+      "category": "weak assertion",
+      "location": "test/conao3/casana/output_test.clj:64-71",
+      "title": "The JSON test accepts malformed output",
+      "evidence": "The two substring checks accept a truncated document containing the key and task name. Parse the entire result and compare with the input vector."
+    },
+    {
+      "id": "S4",
+      "category": "weak assertion",
+      "location": "test/conao3/casana/api_test.clj:36-42",
+      "title": "The envelope test accepts misplaced data",
+      "evidence": "A body with a top-level name and an empty data object passes the quoted key check. Decode the request and assert the nested task map."
+    },
+    {
+      "id": "S5",
+      "category": "duplicated logic",
+      "location": "src/conao3/casana/output.clj:88-101",
+      "title": "Two format dispatches implement the same choices",
+      "evidence": "display and display-one repeat JSON, text and table selection. Preserve single-item wrapping for non-JSON output, including nil, if sharing the dispatch."
+    },
+    {
+      "id": "S6",
+      "category": "duplicated logic",
+      "location": "src/conao3/casana/cmd/attachments.clj:15-18, src/conao3/casana/cmd/tasks.clj:57-59",
+      "title": "Two commands construct the same attachment query",
+      "evidence": "Both request /attachments with the same parent parameter and four fields. A shared query function could keep projections aligned. Preserve the text mode skip in tasks get."
+    },
+    {
+      "id": "S7",
+      "category": "duplicated work",
+      "location": "src/conao3/casana/output.clj:35-47,60-65",
+      "title": "Table output escapes each data cell twice",
+      "evidence": "The width pass and the printing pass both call cell-str. The formatter also builds a format string per cell. Check output equivalence and retained heap before changing rendering."
+    }
+  ]
+}

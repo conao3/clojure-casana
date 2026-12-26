@@ -1,0 +1,37 @@
+{
+  "base": "2d824dce6fb005bbc098e2613f3832fe96c6e132",
+  "environment": "Codex Cloud VM, OpenJDK 21.0.13, Clojure CLI 1.12.0.1530, Clojure 1.12.8",
+  "command": "make test",
+  "method": "Sequential fresh JVMs after dependency preparation. Monotonic wall clock includes startup. API inspection overlapped part of the loop.",
+  "runs": 10,
+  "tests_per_run": 33,
+  "assertions_per_run": 217,
+  "failures": 0,
+  "observed_flakes": 0,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "wall_seconds": [
+    14.0144,
+    10.5817,
+    19.5852,
+    14.0937,
+    11.2374,
+    10.3723,
+    10.9885,
+    10.1999,
+    10.3969,
+    10.1556
+  ],
+  "median_seconds": 10.7851,
+  "mean_seconds": 12.16256
+}
