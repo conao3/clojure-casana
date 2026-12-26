@@ -202,6 +202,18 @@
           (t/is (zero? @puts)))))))
 
 
+(t/deftest link-github-pr-missing-profile-test
+  (with-redefs [config/load-config (constantly nil)
+                http/get (fn [& _] (throw (AssertionError. "Unexpected GET")))
+                http/post (fn [& _] (throw (AssertionError. "Unexpected POST")))]
+    (let [{:keys [code out err]} (invoke "attachments" "link-github-pr"
+                                         "--task" "111" "--url" "https://github.com/a/b/pull/1")]
+      (t/is (= 1 code))
+      (t/is (= "" out))
+      (t/is (str/includes? err "Missing config: ticket, session-auth-token"))
+      (t/is (str/includes? err "casana configure")))))
+
+
 (t/deftest missing-response-data-test
   (with-redefs [config/load-config (constantly {:access-token "synthetic-token"
                                                 :workspace "555"

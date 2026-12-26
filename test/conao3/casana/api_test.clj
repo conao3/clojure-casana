@@ -39,7 +39,7 @@
                                 (reset! captured opts)
                                 {:status 200 :body {:data {}}})]
         (api/post! test-config "/tasks" {:name "task"})
-        (t/is (str/includes? (:body @captured) "\"data\""))))))
+        (t/is (= {:data {:name "task"}} (json/parse-string (:body @captured) true)))))))
 
 
 (t/deftest put!-test

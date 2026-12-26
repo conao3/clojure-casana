@@ -128,12 +128,12 @@
     (let [put-captured (atom nil)]
       (with-redefs [config/load-config (fn [_] test-cfg)
                     api/get! (fn [_ _ _] {:custom_fields [{:gid "cf1" :name "GitHub"}]})
-                    api/put! (fn [_ _ body]
-                               (reset! put-captured body)
+                    api/put! (fn [_ path body]
+                               (reset! put-captured [path body])
                                {:gid "1"})]
         (with-out-str (tasks/update-cmd {:opts {:profile :default :output :text
                                                 :gid "1" :field "GitHub="}}))
-        (t/is (nil? (get-in @put-captured [:custom_fields "cf1"])))))))
+        (t/is (= ["/tasks/1" {:custom_fields {"cf1" nil}}] @put-captured))))))
 
 
 (t/deftest create-cmd-test

@@ -1,5 +1,6 @@
 (ns conao3.casana.output-test
   (:require
+   [cheshire.core :as json]
    [clojure.string :as str]
    [clojure.test :as t]
    [conao3.casana.output :as output]))
@@ -62,12 +63,10 @@
 
 
 (t/deftest display-json-test
-  (t/testing "output is valid JSON containing the data"
-    (let [out (with-out-str
-                (output/display :json [:gid :name]
-                                [{:gid "1" :name "Task A"}]))]
-      (t/is (str/includes? out "\"gid\""))
-      (t/is (str/includes? out "Task A")))))
+  (t/testing "JSON preserves the collection and string IDs"
+    (let [rows [{:gid "1" :name "Task A"}]
+          out (with-out-str (output/display :json [:gid :name] rows))]
+      (t/is (= rows (json/parse-string-strict out true))))))
 
 
 (t/deftest single-line-text-output-test

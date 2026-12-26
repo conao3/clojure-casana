@@ -39,7 +39,7 @@
 (defn link-github-pr-cmd
   [{:keys [opts]}]
   (let [cfg (config/load-config (:profile opts :default))
-        missing (remove cfg [:ticket :session-auth-token])]
+        missing (remove (or cfg {}) [:ticket :session-auth-token])]
     (when (seq missing)
       (throw (ex-info (str "Missing config: " (str/join ", " (map name missing))
                            ". Run 'casana configure' and provide the browser cookie string.")
